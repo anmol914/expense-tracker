@@ -461,7 +461,7 @@
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
 
       particles.length = 0;
-      const count = Math.min(90, Math.max(35, Math.floor((width * height) / 18000)));
+      const count = Math.min(180, Math.max(70, Math.floor((width * height) / 10000)));
       for (let i = 0; i < count; i += 1) {
         particles.push({
           x: Math.random() * width,

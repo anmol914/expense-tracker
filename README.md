@@ -64,3 +64,7 @@ delete/edit them as you like.
 - **Charts**: inline SVG charts update from the selected month's expenses.
   Hover a category segment or daily bar to see its amount. Both chart headings
   and the ledger show the month's total.
+
+## Connect
+
+[LinkedIn](https://www.linkedin.com/in/anmol-singh-14346b39a/)
