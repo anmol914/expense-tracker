@@ -10,20 +10,23 @@ you're nearing or over budget.
 - `style.css` — all styling (dark "ledger" theme, responsive down to mobile)
 - `app.js` — app logic: storage, rendering, charts, budgets, alerts
 
-## Running it
+## Getting started
 
-No build step needed. Either:
-
-1. Double-click `index.html` to open it directly in a browser, or
-2. Serve the folder locally for a cleaner experience, e.g.:
+1. Clone this repository and move into its folder:
    ```
-   npx serve .
+   git clone https://github.com/anmol914/expense-tracker.git
+   cd expense-tracker
    ```
-   or
+   Or use **Code → Download ZIP** on GitHub and unzip the project.
+2. Open `index.html` in a browser, or start a local web server from the
+   project folder:
    ```
    python3 -m http.server 8000
    ```
-   then visit `http://localhost:8000`.
+3. If you started the server, visit `http://localhost:8000` in your browser.
+
+No app installation or build step is required. If you have Node.js installed,
+you can also run `npx serve .` and open the local URL it prints.
 
 ## How it works
 
