@@ -42,11 +42,14 @@ No build step needed. Either:
 
 ## Data
 
-Everything is stored in the browser's `localStorage` — there's no backend,
-account, or network request. Data persists across page reloads on the same
+Expense data and budgets are stored in the browser's `localStorage` — there's
+no backend or account. Data persists across page reloads on the same
 browser/device but won't sync anywhere else. Clearing browser storage will
-reset it. The app ships with a few sample entries and default budgets on
-first load so the charts aren't empty; delete/edit them as you like.
+reset it. Charts are generated with inline SVG from the selected month's
+expenses and do not depend on a charting library. Google Fonts load from a
+CDN, so custom fonts require network access. The app ships with a few sample
+entries and default budgets on first load so the charts aren't empty;
+delete/edit them as you like.
 
 ## Customizing
 
@@ -55,4 +58,6 @@ first load so the charts aren't empty; delete/edit them as you like.
   If you add a category, add a matching `--cat-*` variable in `style.css`.
 - **Colors/fonts**: CSS custom properties are defined at the top of
   `style.css` under `:root`.
-- **Charts**: powered by Chart.js, loaded from a CDN in `index.html`.
+- **Charts**: inline SVG charts update from the selected month's expenses.
+  Hover a category segment or daily bar to see its amount. Both chart headings
+  and the ledger show the month's total.

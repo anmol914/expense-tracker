@@ -13,6 +13,7 @@
 </head>
 <body>
 
+<canvas id="ambientBackground" class="ambient-background" aria-hidden="true"></canvas>
 <div class="app">
 
   <!-- Header -->
@@ -30,8 +31,9 @@
 
     <div class="balance-block">
       <span class="balance-label">Spent this month</span>
-      <span id="totalSpent" class="balance-figure">$0.00</span>
+      <span id="totalSpent" class="balance-figure">₹0.00</span>
     </div>
+
   </header>
 
   <!-- Alert banner -->
@@ -80,6 +82,7 @@
           <h2 class="panel-title">Monthly budgets</h2>
           <button id="editBudgets" class="link-btn">Edit</button>
         </div>
+        <p class="budget-interaction-hint">Drag a bar to adjust its limit · use Edit for exact amounts</p>
         <ul id="budgetList" class="budget-list"></ul>
       </div>
 
@@ -90,16 +93,19 @@
 
       <div class="panel charts-panel">
         <div class="chart-block">
-          <h2 class="panel-title">Spend by category</h2>
-          <div class="chart-holder chart-holder--donut">
-            <canvas id="categoryChart"></canvas>
+          <h2 class="panel-title chart-title">Spend by category <span id="categoryTotal" class="chart-total"></span></h2>
+          <div id="categoryChartHolder" class="chart-holder chart-holder--donut">
+            <div id="categoryChart" class="category-chart"></div>
+            <div id="categoryTooltip" class="chart-tooltip" role="tooltip" hidden></div>
           </div>
           <p id="categoryEmpty" class="empty-note" hidden>No expenses logged yet this month.</p>
         </div>
         <div class="chart-block">
-          <h2 class="panel-title">Daily spend</h2>
-          <div class="chart-holder chart-holder--bars">
-            <canvas id="trendChart"></canvas>
+          <h2 class="panel-title chart-title">Daily spend <span id="trendTotal" class="chart-total"></span></h2>
+          <div id="trendChartHolder" class="chart-holder chart-holder--bars">
+            <div id="trendChart" class="trend-chart"></div>
+            <p id="trendEmpty" class="chart-empty-note" hidden>No expenses logged yet this month.</p>
+            <div id="trendTooltip" class="chart-tooltip" role="tooltip" hidden></div>
           </div>
         </div>
       </div>
@@ -107,7 +113,10 @@
       <div class="panel ledger-panel">
         <div class="panel-header-row">
           <h2 class="panel-title">Ledger</h2>
-          <span id="entryCount" class="entry-count">0 entries</span>
+          <div class="ledger-summary">
+            <span id="ledgerTotal" class="ledger-total"></span>
+            <span id="entryCount" class="entry-count">0 entries</span>
+          </div>
         </div>
 
         <div class="ledger-table-wrap">
@@ -146,7 +155,6 @@
   </form>
 </dialog>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

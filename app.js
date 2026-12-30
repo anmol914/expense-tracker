@@ -20,11 +20,34 @@
   const STORE_KEY_BUDGETS = "ledger.budgets.v1";
 
   const uid = () => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+  const toLocalDateString = (date) => {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  };
+
+  function defaultBudgets() {
+    return { food: 400, transport: 150, housing: 1200, utilities: 200, entertainment: 100, health: 100, shopping: 150, other: 0 };
+  }
 
   function loadExpenses() {
     try {
       const raw = localStorage.getItem(STORE_KEY_EXPENSES);
-      return raw ? JSON.parse(raw) : seedExpenses();
+      if (!raw) return seedExpenses();
+      const parsed = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return seedExpenses();
+      return parsed.filter((e) =>
+        e &&
+        typeof e.id === "string" &&
+        /^[a-zA-Z0-9_-]+$/.test(e.id) &&
+        typeof e.date === "string" &&
+        /^\d{4}-\d{2}-\d{2}$/.test(e.date) &&
+        typeof e.description === "string" &&
+        typeof e.category === "string" &&
+        Number.isFinite(Number(e.amount)) &&
+        Number(e.amount) > 0
+      );
     } catch {
       return seedExpenses();
     }
@@ -35,7 +58,15 @@
   function loadBudgets() {
     try {
       const raw = localStorage.getItem(STORE_KEY_BUDGETS);
-      return raw ? JSON.parse(raw) : defaultBudgets();
+      if (!raw) return defaultBudgets();
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return defaultBudgets();
+      const defaults = defaultBudgets();
+      CATEGORIES.forEach((c) => {
+        const value = Number(parsed[c.id]);
+        defaults[c.id] = Number.isFinite(value) && value >= 0 ? value : 0;
+      });
+      return defaults;
     } catch {
       return defaultBudgets();
     }
@@ -43,15 +74,10 @@
   function saveBudgets(obj) {
     try { localStorage.setItem(STORE_KEY_BUDGETS, JSON.stringify(obj)); } catch {}
   }
-  function defaultBudgets() {
-    return { food: 400, transport: 150, housing: 1200, utilities: 200, entertainment: 100, health: 100, shopping: 150, other: 0 };
-  }
-
-  // A little seed data so the app isn't empty on first load.
   function seedExpenses() {
     const today = new Date();
     const y = today.getFullYear(), m = today.getMonth();
-    const d = (day) => new Date(y, m, day).toISOString().slice(0, 10);
+    const d = (day) => toLocalDateString(new Date(y, m, day));
     return [
       { id: uid(), date: d(2), category: "housing", description: "Rent", amount: 1150 },
       { id: uid(), date: d(3), category: "food", description: "Groceries", amount: 62.4 },
@@ -103,7 +129,7 @@
     categorySelect.innerHTML = CATEGORIES.map((c) => `<option value="${c.id}">${c.label}</option>`).join("");
   }
   function setDefaultDate() {
-    dateInput.value = new Date().toISOString().slice(0, 10);
+    dateInput.value = toLocalDateString(new Date());
   }
 
   /* ----------------------------------------------------------
@@ -138,6 +164,9 @@
     const total = monthExpenses.reduce((s, e) => s + Number(e.amount), 0);
     const budgetTotal = Object.values(budgets).reduce((s, v) => s + Number(v || 0), 0);
     totalSpentEl.textContent = fmtMoney(total);
+    $("#categoryTotal").textContent = fmtMoney(total);
+    $("#trendTotal").textContent = fmtMoney(total);
+    $("#ledgerTotal").textContent = `Total ${fmtMoney(total)}`;
     totalSpentEl.classList.remove("over", "warn");
     if (budgetTotal > 0) {
       if (total > budgetTotal) totalSpentEl.classList.add("over");
@@ -177,22 +206,27 @@
     budgetListEl.innerHTML = CATEGORIES.map((c) => {
       const budget = Number(budgets[c.id] || 0);
       const spent = catTotals[c.id] || 0;
-      const pct = budget > 0 ? Math.min(spent / budget, 1) : 0;
+      const scale = Math.max(1000, Math.ceil(Math.max(budget, spent) * 2 / 100) * 100);
       let fillColor = "var(--mint)";
       if (budget > 0) {
         if (spent / budget >= 1) fillColor = "var(--red)";
         else if (spent / budget >= 0.9) fillColor = "var(--amber)";
       }
-      const rightSide = budget > 0
-        ? `<span class="budget-figures"><span class="spent">${fmtMoney(spent)}</span> / ${fmtMoney(budget)}</span>`
-        : `<span class="budget-figures">${fmtMoney(spent)} <span class="no-budget-note">no limit</span></span>`;
       return `
         <li class="budget-row">
           <div class="budget-row-top">
             <span class="budget-cat"><span class="cat-dot" style="background:${c.color}"></span>${c.label}</span>
-            ${rightSide}
+            <span class="budget-figures">
+              <span class="spent">${fmtMoney(spent)}</span>
+              <span class="budget-separator"${budget > 0 ? "" : " hidden"}> / </span>
+              <span class="budget-limit-value"${budget > 0 ? "" : " hidden"}>${fmtMoney(budget)}</span>
+              <span class="no-budget-note"${budget > 0 ? " hidden" : ""}>no limit</span>
+            </span>
           </div>
-          <div class="budget-track"><div class="budget-fill" style="width:${budget > 0 ? pct * 100 : (spent > 0 ? 100 : 0)}%; background:${budget > 0 ? fillColor : "var(--line)"}"></div></div>
+          <div class="budget-track" role="slider" tabindex="0" aria-label="${c.label} monthly budget" aria-valuemin="0" aria-valuemax="${scale}" aria-valuenow="${budget}" aria-valuetext="${budget > 0 ? fmtMoney(budget) : "No limit"}" data-category="${c.id}" data-scale="${scale}" data-spent="${spent}">
+            <div class="budget-fill" style="width:${Math.min(spent / scale, 1) * 100}%; background:${budget > 0 ? fillColor : "var(--line)"}"></div>
+            <span class="budget-limit-marker" style="left:${Math.min(budget / scale, 1) * 100}%"></span>
+          </div>
         </li>`;
     }).join("");
   }
@@ -242,60 +276,60 @@
   /* ----------------------------------------------------------
      Charts
      ---------------------------------------------------------- */
-  let categoryChart, trendChart;
-
-  function resolveVar(name) {
-    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  }
-
   function renderCategoryChart(catTotals) {
     const entries = CATEGORIES
       .map((c) => ({ ...c, value: catTotals[c.id] || 0 }))
       .filter((c) => c.value > 0);
 
-    categoryEmpty.hidden = entries.length > 0;
-    const canvas = $("#categoryChart");
-    canvas.style.display = entries.length ? "block" : "none";
+    const chart = $("#categoryChart");
+    if (!entries.length) {
+      chart.hidden = true;
+      categoryEmpty.textContent = "No expenses logged yet this month.";
+      categoryEmpty.hidden = false;
+      return;
+    }
+    categoryEmpty.hidden = true;
+    chart.hidden = false;
 
-    if (categoryChart) categoryChart.destroy();
-    if (!entries.length) return;
+    const total = entries.reduce((sum, entry) => sum + entry.value, 0);
+    let offset = 0;
+    const segments = entries.map((entry) => {
+      const percent = entry.value / total * 100;
+      const segment = `
+        <circle cx="70" cy="70" r="50" pathLength="100"
+          stroke="${entry.hex}"
+          stroke-dasharray="${percent} ${100 - percent}"
+          stroke-dashoffset="${-offset}"
+          tabindex="0" role="img"
+          aria-label="${entry.label}: ${fmtMoney(entry.value)}"
+          data-tooltip-label="${entry.label}"
+          data-tooltip-value="${fmtMoney(entry.value)}">
+          <title>${escapeHtml(entry.label)}: ${fmtMoney(entry.value)}</title>
+        </circle>`;
+      offset += percent;
+      return segment;
+    }).join("");
 
-    categoryChart = new Chart(canvas.getContext("2d"), {
-      type: "doughnut",
-      data: {
-        labels: entries.map((c) => c.label),
-        datasets: [{
-          data: entries.map((c) => c.value),
-          backgroundColor: entries.map((c) => c.hex),
-          borderColor: resolveVar("--surface"),
-          borderWidth: 2,
-        }],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        cutout: "62%",
-        plugins: {
-          legend: {
-            position: "right",
-            labels: {
-              color: resolveVar("--ink-dim"),
-              boxWidth: 8,
-              boxHeight: 8,
-              usePointStyle: true,
-              pointStyle: "circle",
-              font: { family: "Manrope", size: 11 },
-              padding: 10,
-            },
-          },
-          tooltip: {
-            callbacks: {
-              label: (ctx) => ` ${ctx.label}: ${fmtMoney(ctx.parsed)}`,
-            },
-          },
-        },
-      },
-    });
+    chart.innerHTML = `
+      <div class="category-chart-layout">
+        <svg class="category-donut" viewBox="0 0 140 140" role="group"
+          aria-label="Monthly spending by category, total ${fmtMoney(total)}">
+          <circle class="category-donut-track" cx="70" cy="70" r="50"></circle>
+          <g transform="rotate(-90 70 70)">${segments}</g>
+          <text class="donut-caption" x="70" y="65">TOTAL</text>
+          <text class="donut-total" x="70" y="82">${fmtMoney(total)}</text>
+        </svg>
+        <ul class="chart-legend" aria-label="Category totals">
+          ${entries.map((entry) => `
+            <li>
+              <span class="legend-category">
+                <span class="legend-swatch" style="background:${entry.hex}"></span>
+                ${escapeHtml(entry.label)}
+              </span>
+              <span class="legend-value">${fmtMoney(entry.value)}</span>
+            </li>`).join("")}
+        </ul>
+      </div>`;
   }
 
   function renderTrendChart(monthExpenses) {
@@ -306,44 +340,86 @@
       perDay[day - 1] += Number(e.amount);
     });
 
-    const canvas = $("#trendChart");
-    if (trendChart) trendChart.destroy();
-    trendChart = new Chart(canvas.getContext("2d"), {
-      type: "bar",
-      data: {
-        labels: perDay.map((_, i) => i + 1),
-        datasets: [{
-          data: perDay,
-          backgroundColor: resolveVar("--mint"),
-          borderRadius: 2,
-          maxBarThickness: 14,
-        }],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            callbacks: {
-              title: (items) => `Day ${items[0].label}`,
-              label: (ctx) => ` ${fmtMoney(ctx.parsed.y)}`,
-            },
-          },
-        },
-        scales: {
-          x: {
-            grid: { display: false },
-            ticks: { color: resolveVar("--muted"), font: { family: "IBM Plex Mono", size: 9 }, maxRotation: 0, autoSkip: true, maxTicksLimit: 10 },
-          },
-          y: {
-            grid: { color: resolveVar("--line-soft") },
-            ticks: { color: resolveVar("--muted"), font: { family: "IBM Plex Mono", size: 9 }, callback: (v) => `₹${v}` },
-            beginAtZero: true,
-          },
-        },
-      },
+    const chart = $("#trendChart");
+    const empty = $("#trendEmpty");
+    const maxValue = Math.max(...perDay);
+    empty.hidden = monthExpenses.length > 0;
+
+    const left = 44;
+    const right = 696;
+    const top = 14;
+    const bottom = 154;
+    const plotHeight = bottom - top;
+    const slotWidth = (right - left) / daysInMonth;
+    const barWidth = Math.min(14, slotWidth * 0.68);
+    const grid = [0, 0.5, 1].map((fraction) => {
+      const y = bottom - plotHeight * fraction;
+      const tickValue = maxValue * fraction;
+      const tickLabel = tickValue >= 1000
+        ? `₹${(tickValue / 1000).toFixed(1)}k`
+        : `₹${Math.round(tickValue)}`;
+      return `
+        <line class="trend-gridline" x1="${left}" y1="${y}" x2="${right}" y2="${y}"></line>
+        <text class="trend-y-label" x="${left - 6}" y="${y + 3}" text-anchor="end">${tickLabel}</text>`;
+    }).join("");
+    const bars = perDay.map((value, index) => {
+      if (!value) return "";
+      const height = Math.max(2, value / maxValue * plotHeight);
+      const x = left + index * slotWidth + (slotWidth - barWidth) / 2;
+      const y = bottom - height;
+      return `
+        <rect class="trend-bar" x="${x}" y="${y}" width="${barWidth}" height="${height}" rx="2"
+          tabindex="0" role="img"
+          aria-label="Day ${index + 1}: ${fmtMoney(value)}"
+          data-tooltip-label="Day ${index + 1}"
+          data-tooltip-value="${fmtMoney(value)}">
+          <title>Day ${index + 1}: ${fmtMoney(value)}</title>
+        </rect>`;
+    }).join("");
+    const labelEvery = Math.ceil(daysInMonth / 7);
+    const dayLabels = perDay.map((_, index) => {
+      const day = index + 1;
+      if (index % labelEvery !== 0 && day !== daysInMonth) return "";
+      const x = left + index * slotWidth + slotWidth / 2;
+      return `<text class="trend-x-label" x="${x}" y="176" text-anchor="middle">${day}</text>`;
+    }).join("");
+
+    chart.innerHTML = `
+      <svg class="trend-svg" viewBox="0 0 700 190" preserveAspectRatio="none" role="group"
+        aria-label="Daily spending for ${MONTH_NAMES[viewMonth]} ${viewYear}">
+        ${grid}
+        ${bars}
+        ${dayLabels}
+      </svg>`;
+  }
+
+  function bindChartTooltip(holder, tooltip) {
+    function show(point, clientX, clientY) {
+      tooltip.textContent = `${point.dataset.tooltipLabel}: ${point.dataset.tooltipValue}`;
+      const bounds = holder.getBoundingClientRect();
+      const x = Math.max(12, Math.min(bounds.width - 12, clientX - bounds.left));
+      const y = Math.max(42, clientY - bounds.top);
+      tooltip.style.left = `${x}px`;
+      tooltip.style.top = `${y}px`;
+      tooltip.hidden = false;
+    }
+
+    holder.addEventListener("pointermove", (event) => {
+      const point = event.target.closest("[data-tooltip-label]");
+      if (!point || !holder.contains(point)) {
+        tooltip.hidden = true;
+        return;
+      }
+      show(point, event.clientX, event.clientY);
     });
+    holder.addEventListener("pointerleave", () => { tooltip.hidden = true; });
+    holder.addEventListener("focusin", (event) => {
+      const point = event.target.closest("[data-tooltip-label]");
+      if (!point) return;
+      const bounds = point.getBoundingClientRect();
+      show(point, bounds.left + bounds.width / 2, bounds.top);
+    });
+    holder.addEventListener("focusout", () => { tooltip.hidden = true; });
   }
 
   /* ----------------------------------------------------------
@@ -361,6 +437,201 @@
     renderTrendChart(monthExpenses);
   }
 
+  function initAmbientBackground() {
+    const canvas = document.getElementById("ambientBackground");
+    if (!canvas || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+    const context = canvas.getContext("2d");
+    if (!context) return;
+
+    let width = 0;
+    let height = 0;
+    let animationFrame = 0;
+    const pointer = { x: -1000, y: -1000 };
+    const particles = [];
+
+    const resize = () => {
+      const ratio = Math.min(window.devicePixelRatio || 1, 2);
+      width = window.innerWidth;
+      height = window.innerHeight;
+      canvas.width = width * ratio;
+      canvas.height = height * ratio;
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+
+      particles.length = 0;
+      const count = Math.min(90, Math.max(35, Math.floor((width * height) / 18000)));
+      for (let i = 0; i < count; i += 1) {
+        particles.push({
+          x: Math.random() * width,
+          y: Math.random() * height,
+          vx: (Math.random() - 0.5) * 0.18,
+          vy: (Math.random() - 0.5) * 0.18,
+          radius: Math.random() * 1.4 + 0.35,
+          alpha: Math.random() * 0.42 + 0.12,
+        });
+      }
+    };
+
+    const draw = () => {
+      context.clearRect(0, 0, width, height);
+
+      particles.forEach((particle, index) => {
+        particle.x += particle.vx;
+        particle.y += particle.vy;
+        if (particle.x < -10) particle.x = width + 10;
+        if (particle.x > width + 10) particle.x = -10;
+        if (particle.y < -10) particle.y = height + 10;
+        if (particle.y > height + 10) particle.y = -10;
+
+        const dx = particle.x - pointer.x;
+        const dy = particle.y - pointer.y;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+        if (distance > 0 && distance < 120) {
+          const force = (120 - distance) / 120;
+          particle.x += (dx / distance) * force * 1.2;
+          particle.y += (dy / distance) * force * 1.2;
+        }
+
+        context.beginPath();
+        context.arc(particle.x, particle.y, particle.radius, 0, Math.PI * 2);
+        context.fillStyle = `rgba(194, 230, 215, ${particle.alpha})`;
+        context.fill();
+
+        for (let j = index + 1; j < particles.length; j += 1) {
+          const other = particles[j];
+          const lineDx = particle.x - other.x;
+          const lineDy = particle.y - other.y;
+          const lineDistance = Math.sqrt(lineDx * lineDx + lineDy * lineDy);
+          if (lineDistance < 105) {
+            context.beginPath();
+            context.moveTo(particle.x, particle.y);
+            context.lineTo(other.x, other.y);
+            context.strokeStyle = `rgba(194, 230, 215, ${(1 - lineDistance / 105) * 0.09})`;
+            context.lineWidth = 0.6;
+            context.stroke();
+          }
+        }
+      });
+
+      animationFrame = window.requestAnimationFrame(draw);
+    };
+
+    window.addEventListener("resize", resize);
+    window.addEventListener("pointermove", (event) => {
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+    }, { passive: true });
+    window.addEventListener("pointerleave", () => {
+      pointer.x = -1000;
+      pointer.y = -1000;
+    });
+
+    resize();
+    draw();
+
+    document.addEventListener("visibilitychange", () => {
+      if (document.hidden) {
+        window.cancelAnimationFrame(animationFrame);
+      } else {
+        draw();
+      }
+    });
+  }
+
+  document.querySelectorAll(".panel").forEach((panel) => {
+    panel.addEventListener("pointermove", (event) => {
+      const rect = panel.getBoundingClientRect();
+      panel.style.setProperty("--pointer-x", `${event.clientX - rect.left}px`);
+      panel.style.setProperty("--pointer-y", `${event.clientY - rect.top}px`);
+    });
+  });
+
+  let activeBudgetSlider = null;
+  function setBudgetFromSlider(slider, requestedValue) {
+    const category = slider.dataset.category;
+    const scale = Number(slider.dataset.scale);
+    const step = Math.max(10, Math.round(scale / 100));
+    const value = Math.max(0, Math.min(scale, Math.round(requestedValue / step) * step));
+    budgets[category] = value;
+
+    const row = slider.closest(".budget-row");
+    const spent = Number(slider.dataset.spent);
+    const fill = row.querySelector(".budget-fill");
+    fill.style.width = `${Math.min(spent / scale, 1) * 100}%`;
+    fill.style.background = value > 0 && spent / value >= 1
+      ? "var(--red)"
+      : value > 0 && spent / value >= 0.9
+        ? "var(--amber)"
+        : value > 0 ? "var(--mint)" : "var(--line)";
+    row.querySelector(".budget-limit-marker").style.left = `${value / scale * 100}%`;
+    row.querySelector(".budget-limit-value").textContent = fmtMoney(value);
+    row.querySelector(".budget-limit-value").hidden = value <= 0;
+    row.querySelector(".budget-separator").hidden = value <= 0;
+    row.querySelector(".no-budget-note").hidden = value > 0;
+    slider.setAttribute("aria-valuenow", String(value));
+    slider.setAttribute("aria-valuetext", value > 0 ? fmtMoney(value) : "No limit");
+  }
+
+  function budgetValueAtPointer(slider, clientX) {
+    const bounds = slider.getBoundingClientRect();
+    const position = Math.max(0, Math.min(1, (clientX - bounds.left) / bounds.width));
+    return position * Number(slider.dataset.scale);
+  }
+
+  function commitBudgetSlider() {
+    if (!activeBudgetSlider) return;
+    saveBudgets(budgets);
+    const monthExpenses = expensesForMonth(viewYear, viewMonth);
+    renderHeader(monthExpenses);
+    renderAlerts(totalsByCategory(monthExpenses));
+    activeBudgetSlider = null;
+  }
+
+  budgetListEl.addEventListener("pointerdown", (event) => {
+    const slider = event.target.closest(".budget-track");
+    if (!slider || event.button !== 0) return;
+    event.preventDefault();
+    activeBudgetSlider = slider;
+    slider.setPointerCapture(event.pointerId);
+    setBudgetFromSlider(slider, budgetValueAtPointer(slider, event.clientX));
+  });
+
+  budgetListEl.addEventListener("pointermove", (event) => {
+    if (!activeBudgetSlider || !activeBudgetSlider.hasPointerCapture(event.pointerId)) return;
+    setBudgetFromSlider(activeBudgetSlider, budgetValueAtPointer(activeBudgetSlider, event.clientX));
+  });
+
+  budgetListEl.addEventListener("pointerup", (event) => {
+    if (activeBudgetSlider?.hasPointerCapture(event.pointerId)) {
+      activeBudgetSlider.releasePointerCapture(event.pointerId);
+      commitBudgetSlider();
+    }
+  });
+
+  budgetListEl.addEventListener("pointercancel", commitBudgetSlider);
+
+  budgetListEl.addEventListener("keydown", (event) => {
+    const slider = event.target.closest(".budget-track");
+    if (!slider) return;
+    const current = Number(budgets[slider.dataset.category] || 0);
+    const scale = Number(slider.dataset.scale);
+    const step = Math.max(10, Math.round(scale / 100));
+    let next;
+    if (event.key === "ArrowRight" || event.key === "ArrowUp") next = current + step;
+    else if (event.key === "ArrowLeft" || event.key === "ArrowDown") next = current - step;
+    else if (event.key === "Home") next = 0;
+    else if (event.key === "End") next = scale;
+    else return;
+    event.preventDefault();
+    setBudgetFromSlider(slider, next);
+    saveBudgets(budgets);
+    const monthExpenses = expensesForMonth(viewYear, viewMonth);
+    renderHeader(monthExpenses);
+    renderAlerts(totalsByCategory(monthExpenses));
+  });
+
   /* ----------------------------------------------------------
      Events
      ---------------------------------------------------------- */
@@ -371,7 +642,7 @@
 
     const entry = {
       id: uid(),
-      date: dateInput.value || new Date().toISOString().slice(0, 10),
+      date: dateInput.value || toLocalDateString(new Date()),
       category: categorySelect.value,
       description: descInput.value.trim() || "Untitled",
       amount,
@@ -380,7 +651,6 @@
     saveExpenses(expenses);
     lastAddedId = entry.id;
 
-    // Jump the view to the month of the new entry so it's visible.
     const d = new Date(entry.date + "T00:00:00");
     viewYear = d.getFullYear();
     viewMonth = d.getMonth();
@@ -442,4 +712,7 @@
   populateCategorySelect();
   setDefaultDate();
   renderAll();
+  bindChartTooltip($("#categoryChartHolder"), $("#categoryTooltip"));
+  bindChartTooltip($("#trendChartHolder"), $("#trendTooltip"));
+  initAmbientBackground();
 })();
